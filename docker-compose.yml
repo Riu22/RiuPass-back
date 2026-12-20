@@ -40,23 +40,11 @@ services:
       - "${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - minio_data:/data
-
-  create-bucket:
-    image: minio/mc:latest
-    depends_on:
-      - minio
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-riupass}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-riupass_minio_dev}
-      MINIO_BUCKET: ${MINIO_BUCKET:-riupass-files}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do
-          echo "Waiting for MinIO..."
-          sleep 2
-        done
-        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
 volumes:
   postgres_data:
