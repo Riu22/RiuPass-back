@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/httprate"
 
 	"riupass/internal/auth"
+	"riupass/internal/recovery"
 )
 
 type ctxKey struct{}
@@ -27,8 +28,8 @@ func principalFrom(ctx context.Context) (auth.Principal, bool) {
 // IMPORTANTE (rate limiting por IP): httprate.LimitByIP lee cabeceras como
 // X-Forwarded-For / X-Real-IP. En produccion el servidor debe ir detras de un
 // proxy de confianza que las sobrescriba; si no, un cliente las puede falsear.
-func NewRouter(log *slog.Logger, svc *auth.Service) http.Handler {
-	h := &handlers{log: log, svc: svc}
+func NewRouter(log *slog.Logger, svc *auth.Service, rec *recovery.Service) http.Handler {
+	h := &handlers{log: log, svc: svc, rec: rec}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -60,6 +61,11 @@ func NewRouter(log *slog.Logger, svc *auth.Service) http.Handler {
 			r.Get("/me", h.me)
 			r.Get("/devices", h.listDevices)
 			r.Delete("/devices/{id}", h.revokeDevice)
+
+			// Backup cifrado de recuperacion (blob opaco). Limite por IP: es un
+			// endpoint autenticado, pero el cuerpo de PUT puede ser grande.
+			r.With(httprate.LimitByIP(30, time.Minute)).Get("/recovery/backup", h.getBackup)
+			r.With(httprate.LimitByIP(30, time.Minute)).Put("/recovery/backup", h.putBackup)
 		})
 	})
 

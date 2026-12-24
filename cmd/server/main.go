@@ -16,6 +16,7 @@ import (
 	"riupass/internal/auth"
 	"riupass/internal/config"
 	"riupass/internal/httpapi"
+	"riupass/internal/recovery"
 	"riupass/internal/store"
 )
 
@@ -57,8 +58,9 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	st := store.New(pool)
 	svc := auth.NewService(
-		store.New(pool),
+		st,
 		rdb,
 		auth.NewTokens(cfg.JWTSecret, cfg.AccessTokenTTL),
 		auth.Options{ChallengeTTL: cfg.ChallengeTTL, RefreshIdleTTL: cfg.RefreshIdleTTL},
@@ -66,7 +68,7 @@ func run(log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(log, svc),
+		Handler:           httpapi.NewRouter(log, svc, recovery.NewService(st)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

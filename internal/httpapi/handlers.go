@@ -9,12 +9,17 @@ import (
 	"github.com/google/uuid"
 
 	"riupass/internal/auth"
+	"riupass/internal/recovery"
 )
 
 type handlers struct {
 	log *slog.Logger
 	svc *auth.Service
+	rec *recovery.Service
 }
+
+// maxBackupBody: el blob admite 512 KiB y viaja en base64 (x4/3) dentro del JSON.
+const maxBackupBody = 1 << 20
 
 // ---- Publicos -------------------------------------------------------------
 
@@ -149,4 +154,30 @@ func (h *handlers) revokeDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- Backup de recuperacion ----------------------------------------------
+
+func (h *handlers) getBackup(w http.ResponseWriter, r *http.Request) {
+	p, _ := principalFrom(r.Context())
+	b, err := h.rec.Get(r.Context(), p.UserID)
+	if err != nil {
+		fail(h.log, w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
+}
+
+func (h *handlers) putBackup(w http.ResponseWriter, r *http.Request) {
+	p, _ := principalFrom(r.Context())
+	var req recovery.PutRequest
+	if !decodeJSONLimit(w, r, &req, maxBackupBody) {
+		return
+	}
+	res, err := h.rec.Put(r.Context(), p.UserID, req)
+	if err != nil {
+		fail(h.log, w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

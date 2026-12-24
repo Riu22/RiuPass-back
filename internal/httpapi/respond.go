@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"riupass/internal/auth"
+	"riupass/internal/recovery"
 )
 
 type errorBody struct {
@@ -30,12 +31,24 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, b)
 }
 
-// decodeJSON lee el cuerpo con limite de tamano y rechaza campos desconocidos.
+const defaultBodyLimit = 64 << 10
+
+// decodeJSON lee el cuerpo con el limite por defecto (64 KiB).
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	return decodeJSONLimit(w, r, dst, defaultBodyLimit)
+}
+
+// decodeJSONLimit lee el cuerpo con un limite de tamano y rechaza campos desconocidos.
+func decodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "request body too large")
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "bad_json", "malformed request body")
 		return false
 	}
@@ -52,6 +65,8 @@ func fail(log *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid credentials")
 	case errors.Is(err, auth.ErrAliasTaken):
 		writeError(w, http.StatusConflict, "alias_taken", "alias already taken")
+	case errors.Is(err, recovery.ErrRevisionConflict):
+		writeError(w, http.StatusConflict, "revision_conflict", "backup was modified elsewhere; fetch it again")
 	case errors.Is(err, auth.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "not found")
 	case errors.Is(err, auth.ErrRateLimited):
