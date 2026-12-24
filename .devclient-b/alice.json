@@ -1,8 +1,0 @@
-{
-  "alias": "alice",
-  "ed25519_seed": "JXNn95arnmEs2GQLanU/7lVT6dO3Eefpr9bumVqkeKo=",
-  "x25519_priv": "CQLtLEuspmZ77RWojYuNCO/VW9WyDJC6E/ESIsEI16Y=",
-  "device_priv": "bAVbjPqjYTpGKfoHsCheIhjgy/1dLgJD8EVJBJOB28E=",
-  "device_id": "01a2aa79-ede7-70a4-94b5-4af097c6714a",
-  "refresh_token": "Gj-4BRI1_e2U2uPDxKdNo0RaAVD8Hnfc4GmpX-CrMzs"
-}
