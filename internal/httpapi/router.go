@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/httprate"
 
 	"riupass/internal/auth"
+	"riupass/internal/pairing"
 	"riupass/internal/recovery"
 )
 
@@ -23,13 +24,21 @@ func principalFrom(ctx context.Context) (auth.Principal, bool) {
 	return p, ok
 }
 
+// Services agrupa los servicios que usan los handlers (asi anadir uno nuevo no
+// cambia la firma de NewRouter).
+type Services struct {
+	Auth     *auth.Service
+	Recovery *recovery.Service
+	Pairing  *pairing.Service
+}
+
 // NewRouter monta las rutas.
 //
 // IMPORTANTE (rate limiting por IP): httprate.LimitByIP lee cabeceras como
 // X-Forwarded-For / X-Real-IP. En produccion el servidor debe ir detras de un
 // proxy de confianza que las sobrescriba; si no, un cliente las puede falsear.
-func NewRouter(log *slog.Logger, svc *auth.Service, rec *recovery.Service) http.Handler {
-	h := &handlers{log: log, svc: svc, rec: rec}
+func NewRouter(log *slog.Logger, s Services) http.Handler {
+	h := &handlers{log: log, svc: s.Auth, rec: s.Recovery, pair: s.Pairing}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -53,6 +62,13 @@ func NewRouter(log *slog.Logger, svc *auth.Service, rec *recovery.Service) http.
 			r.Post("/auth/refresh", h.refresh)
 		})
 
+		// Emparejamiento de dispositivo: publico, pero NO dentro del grupo de arriba
+		// porque el sondeo (cada 1-2 s) agotaria su limite de 30/min.
+		r.Group(func(r chi.Router) {
+			r.With(httprate.LimitByIP(10, time.Minute)).Post("/pairing", h.createPairing)
+			r.With(httprate.LimitByIP(120, time.Minute)).Post("/pairing/{id}/poll", h.pollPairing)
+		})
+
 		// Endpoints que exigen access token valido y dispositivo no revocado.
 		r.Group(func(r chi.Router) {
 			r.Use(h.requireAuth)
@@ -66,6 +82,9 @@ func NewRouter(log *slog.Logger, svc *auth.Service, rec *recovery.Service) http.
 			// endpoint autenticado, pero el cuerpo de PUT puede ser grande.
 			r.With(httprate.LimitByIP(30, time.Minute)).Get("/recovery/backup", h.getBackup)
 			r.With(httprate.LimitByIP(30, time.Minute)).Put("/recovery/backup", h.putBackup)
+
+			// El dispositivo de confianza deposita el paquete cifrado.
+			r.With(httprate.LimitByIP(20, time.Minute)).Put("/pairing/{id}/bundle", h.putPairingBundle)
 		})
 	})
 

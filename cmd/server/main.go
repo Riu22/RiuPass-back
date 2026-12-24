@@ -16,6 +16,7 @@ import (
 	"riupass/internal/auth"
 	"riupass/internal/config"
 	"riupass/internal/httpapi"
+	"riupass/internal/pairing"
 	"riupass/internal/recovery"
 	"riupass/internal/store"
 )
@@ -66,9 +67,15 @@ func run(log *slog.Logger) error {
 		auth.Options{ChallengeTTL: cfg.ChallengeTTL, RefreshIdleTTL: cfg.RefreshIdleTTL},
 	)
 
+	services := httpapi.Services{
+		Auth:     svc,
+		Recovery: recovery.NewService(st),
+		Pairing:  pairing.NewService(rdb, cfg.PairingTTL),
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(log, svc, recovery.NewService(st)),
+		Handler:           httpapi.NewRouter(log, services),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

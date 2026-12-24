@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"riupass/internal/auth"
+	"riupass/internal/pairing"
 	"riupass/internal/recovery"
 )
 
@@ -65,6 +66,8 @@ func fail(log *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid credentials")
 	case errors.Is(err, auth.ErrAliasTaken):
 		writeError(w, http.StatusConflict, "alias_taken", "alias already taken")
+	case errors.Is(err, pairing.ErrConflict):
+		writeError(w, http.StatusConflict, "pairing_conflict", "pairing session already has a bundle")
 	case errors.Is(err, recovery.ErrRevisionConflict):
 		writeError(w, http.StatusConflict, "revision_conflict", "backup was modified elsewhere; fetch it again")
 	case errors.Is(err, auth.ErrNotFound):

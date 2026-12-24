@@ -9,13 +9,15 @@ import (
 	"github.com/google/uuid"
 
 	"riupass/internal/auth"
+	"riupass/internal/pairing"
 	"riupass/internal/recovery"
 )
 
 type handlers struct {
-	log *slog.Logger
-	svc *auth.Service
-	rec *recovery.Service
+	log  *slog.Logger
+	svc  *auth.Service
+	rec  *recovery.Service
+	pair *pairing.Service
 }
 
 // maxBackupBody: el blob admite 512 KiB y viaja en base64 (x4/3) dentro del JSON.
@@ -180,4 +182,56 @@ func (h *handlers) putBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// ---- Emparejamiento de dispositivos ---------------------------------------
+
+// maxBundleBody: el paquete admite 8 KiB y viaja en base64 dentro del JSON.
+const maxBundleBody = 16 << 10
+
+// createPairing: publico. Lo llama el dispositivo NUEVO, que aun no tiene sesion.
+func (h *handlers) createPairing(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.pair.Create(r.Context())
+	if err != nil {
+		fail(h.log, w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, sess)
+}
+
+// putPairingBundle: autenticado. Lo llama el dispositivo de CONFIANZA.
+func (h *handlers) putPairingBundle(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Bundle []byte `json:"bundle"`
+	}
+	if !decodeJSONLimit(w, r, &req, maxBundleBody) {
+		return
+	}
+	if err := h.pair.PutBundle(r.Context(), chi.URLParam(r, "id"), req.Bundle); err != nil {
+		fail(h.log, w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// pollPairing: publico, protegido por el poll_token. POST (no GET) para que el
+// token viaje en el cuerpo y no en la URL, y porque entregar el paquete consume
+// la sesion.
+func (h *handlers) pollPairing(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PollToken string `json:"poll_token"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	res, err := h.pair.Poll(r.Context(), chi.URLParam(r, "id"), req.PollToken)
+	if err != nil {
+		fail(h.log, w, r, err)
+		return
+	}
+	status := http.StatusOK
+	if res.Status == "pending" {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, res)
 }

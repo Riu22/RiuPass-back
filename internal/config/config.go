@@ -24,6 +24,8 @@ type Config struct {
 	RefreshIdleTTL time.Duration `env:"REFRESH_IDLE_TTL" envDefault:"720h"`
 	// ChallengeTTL: vida del desafio de login.
 	ChallengeTTL time.Duration `env:"CHALLENGE_TTL" envDefault:"60s"`
+	// PairingTTL: vida de una sesion de emparejamiento de dispositivo (el QR).
+	PairingTTL time.Duration `env:"PAIRING_TTL" envDefault:"3m"`
 }
 
 func Load() (Config, error) {
